@@ -6,10 +6,17 @@
  *   npx tsx scripts/plan-sync.mts
  *
  * Reads (git-ignored, local only):
- *   docs/private/SEASON_CALENDAR.md   -> statCache key "plan:season"
+ *   docs/private/SEASON_CALENDAR.md    -> statCache key "plan:season"
  *   docs/private/EDITORIAL_CALENDAR.md -> statCache key "plan:ledger"
+ *   docs/private/CAREER_PLAN.md        -> "plan:study" doc 0, Senior SWE guide
+ *   docs/private/CRASH_COURSE.md       -> "plan:study" doc 1, Bounty & Protocol
+ *   docs/private/ZK_LADDER.md          -> "plan:study" doc 2
+ *   docs/private/ANALYTICS_LADDER.md   -> "plan:study" doc 3
+ *   docs/private/MANDARIN_LADDER.md    -> "plan:study" doc 4
  *
- * Re-run after editing either file; /plan reflects it on next load.
+ * Every file is optional: a missing one is skipped with a log line rather
+ * than failing the sync. Re-run after editing any of them; /plan reflects it
+ * on next load.
  */
 import { readFileSync } from "node:fs";
 
@@ -93,10 +100,24 @@ try {
   console.log("crash course not found - skipping");
 }
 
-// ---- ZK ladder (daily track) ----
-try {
-  const zk = readFileSync("docs/private/ZK_LADDER.md", "utf8");
-  const sections = zk
+// ---- ladder docs ----
+/**
+ * Every ladder has the same shape: "## N. Title" sections in a single private
+ * markdown file. One helper instead of a copy per ladder, so adding the next
+ * one is a single line rather than a 20-line paste.
+ *
+ * Order matters: /api/plan addresses docs by array index (?doc=2), so new
+ * ladders are APPENDED. Reordering these calls would repoint existing links.
+ */
+function addLadder(name: string, path: string): void {
+  let md: string;
+  try {
+    md = readFileSync(path, "utf8");
+  } catch {
+    console.log(`${name} not found - skipping`);
+    return;
+  }
+  const sections = md
     .split(/\n(?=## )/)
     .map((chunk) => {
       const m = chunk.match(/^##\s+(\d+)\.\s*(.*)$/m);
@@ -107,33 +128,14 @@ try {
       };
     })
     .filter((x) => x.body.trim().length > 80);
-  if (study) study.docs.push({ name: "ZK ladder", sections });
-  else study = { docs: [{ name: "ZK ladder", sections }], syncedAt: new Date().toISOString() };
-  console.log(`zk ladder: ${sections.length} sections, ${Math.round(zk.length / 1024)}KB`);
-} catch (e) {
-  console.log("zk ladder not found - skipping");
+  if (study) study.docs.push({ name, sections });
+  else study = { docs: [{ name, sections }], syncedAt: new Date().toISOString() };
+  console.log(`${name}: ${sections.length} sections, ${Math.round(md.length / 1024)}KB`);
 }
 
-// ---- football analytics writing ladder ----
-try {
-  const al = readFileSync("docs/private/ANALYTICS_LADDER.md", "utf8");
-  const sections = al
-    .split(/\n(?=## )/)
-    .map((chunk) => {
-      const m = chunk.match(/^##\s+(\d+)\.\s*(.*)$/m);
-      return {
-        num: m ? Number(m[1]) : -1,
-        title: m ? m[2].replace(/[*_`]/g, "").trim() : "Overview",
-        body: chunk,
-      };
-    })
-    .filter((x) => x.body.trim().length > 80);
-  if (study) study.docs.push({ name: "Analytics ladder", sections });
-  else study = { docs: [{ name: "Analytics ladder", sections }], syncedAt: new Date().toISOString() };
-  console.log(`analytics ladder: ${sections.length} sections, ${Math.round(al.length / 1024)}KB`);
-} catch (e) {
-  console.log("analytics ladder not found - skipping");
-}
+addLadder("ZK ladder", "docs/private/ZK_LADDER.md");
+addLadder("Analytics ladder", "docs/private/ANALYTICS_LADDER.md");
+addLadder("Mandarin ladder", "docs/private/MANDARIN_LADDER.md");
 
 const far = new Date("2028-01-01");
 for (const [key, data] of [
